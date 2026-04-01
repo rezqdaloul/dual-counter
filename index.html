@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d0d0d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Counter" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Dual Counter</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d0d0d;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', monospace;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .widget {
+      background: #141414;
+      border: 2px solid #2a2a2a;
+      box-shadow: 0 0 40px #00e5a011, 0 0 0 1px #1e1e1e;
+      display: flex;
+      width: min(96vw, 400px);
+    }
+
+    .counter {
+      flex: 1;
+      padding: 18px 16px;
+    }
+
+    .divider {
+      width: 1px;
+      background: #2a2a2a;
+      margin: 16px 0;
+    }
+
+    .counter-label {
+      font-size: 8px;
+      letter-spacing: 3px;
+      color: #444;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .display {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .number {
+      font-size: clamp(40px, 12vw, 56px);
+      font-weight: 700;
+      letter-spacing: -2px;
+      line-height: 1;
+      transition: color 0.2s, transform 0.1s, text-shadow 0.3s;
+    }
+
+    .number.flash-up   { transform: translateY(-3px); }
+    .number.flash-down { transform: translateY(3px); }
+
+    .underline {
+      height: 1px;
+      margin-top: 8px;
+      transition: background 0.3s;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .btn-main {
+      flex: 1;
+      height: 42px;
+      font-size: 24px;
+      font-weight: 300;
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+      -webkit-user-select: none;
+      border: 1px solid;
+      font-family: inherit;
+    }
+
+    .step-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+
+    .btn-step {
+      flex: 1;
+      padding: 5px 0;
+      font-size: 9px;
+      letter-spacing: 1px;
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.15s;
+      border: 1px solid #2a2a2a;
+      color: #444;
+      font-family: inherit;
+    }
+
+    .btn-reset {
+      width: 100%;
+      padding: 7px 0;
+      font-size: 8px;
+      letter-spacing: 3px;
+      background: transparent;
+      border: 1px solid #2a2a2a;
+      color: #444;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.2s;
+      font-family: inherit;
+    }
+
+    .btn-reset:active { color: #888; border-color: #444; }
+    .btn-main:active { opacity: 0.7; }
+  </style>
+</head>
+<body>
+
+<div class="widget">
+  <div class="counter" id="counterA"></div>
+  <div class="divider"></div>
+  <div class="counter" id="counterB"></div>
+</div>
+
+<script>
+  function makeCounter(container, label) {
+    let count = 0;
+    let step = 1;
+    let holdInterval = null;
+
+    const color = () => count > 0 ? "#00e5a0" : count < 0 ? "#ff4466" : "#f5f0e8";
+
+    container.innerHTML = `
+      <div class="counter-label">${label}</div>
+      <div class="display">
+        <div class="number" id="num-${label}">0</div>
+        <div class="underline" id="line-${label}"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-main" id="dec-${label}">−</button>
+        <button class="btn-main" id="inc-${label}">+</button>
+      </div>
+      <div class="step-row">
+        <button class="btn-step" data-step="1" id="s1-${label}">1</button>
+        <button class="btn-step" data-step="10" id="s10-${label}">10</button>
+        <button class="btn-step" data-step="100" id="s100-${label}">100</button>
+      </div>
+      <button class="btn-reset" id="reset-${label}">RESET</button>
+    `;
+
+    const numEl   = document.getElementById(`num-${label}`);
+    const lineEl  = document.getElementById(`line-${label}`);
+    const decBtn  = document.getElementById(`dec-${label}`);
+    const incBtn  = document.getElementById(`inc-${label}`);
+    const resetBtn = document.getElementById(`reset-${label}`);
+
+    function updateStyles() {
+      const c = color();
+      numEl.style.color = c;
+      numEl.style.textShadow = `0 0 20px ${c}55`;
+      lineEl.style.background = `linear-gradient(90deg, transparent, ${c}66, transparent)`;
+      incBtn.style.color = c;
+      incBtn.style.borderColor = c + "44";
+      decBtn.style.color = "#ff4466";
+      decBtn.style.borderColor = "#ff446644";
+      updateStepButtons();
+    }
+
+    function updateStepButtons() {
+      const c = color();
+      [1, 10, 100].forEach(s => {
+        const btn = document.getElementById(`s${s}-${label}`);
+        if (s === step) {
+          btn.style.borderColor = c;
+          btn.style.color = c;
+          btn.style.background = c + "22";
+        } else {
+          btn.style.borderColor = "#2a2a2a";
+          btn.style.color = "#444";
+          btn.style.background = "transparent";
+        }
+      });
+    }
+
+    function flash(dir) {
+      numEl.classList.add(dir > 0 ? "flash-up" : "flash-down");
+      setTimeout(() => numEl.classList.remove("flash-up", "flash-down"), 150);
+    }
+
+    function change(dir) {
+      count += dir * step;
+      numEl.textContent = count;
+      flash(dir);
+      updateStyles();
+    }
+
+    function startHold(dir) {
+      change(dir);
+      holdInterval = setInterval(() => change(dir), 120);
+    }
+
+    function stopHold() {
+      clearInterval(holdInterval);
+      holdInterval = null;
+    }
+
+    [decBtn, incBtn].forEach(btn => {
+      const dir = btn === incBtn ? 1 : -1;
+      btn.addEventListener("mousedown", () => startHold(dir));
+      btn.addEventListener("mouseup", stopHold);
+      btn.addEventListener("mouseleave", stopHold);
+      btn.addEventListener("touchstart", e => { e.preventDefault(); startHold(dir); });
+      btn.addEventListener("touchend", stopHold);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      count = 0;
+      numEl.textContent = 0;
+      updateStyles();
+    });
+
+    [1, 10, 100].forEach(s => {
+      document.getElementById(`s${s}-${label}`).addEventListener("click", () => {
+        step = s;
+        updateStepButtons();
+      });
+    });
+
+    updateStyles();
+  }
+
+  makeCounter(document.getElementById("counterA"), "A");
+  makeCounter(document.getElementById("counterB"), "B");
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+</script>
+</body>
+</html>
